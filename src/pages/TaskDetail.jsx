@@ -39,7 +39,7 @@ export default function TaskDetail() {
   if (!task) return <div>Loading...</div>;
 
   return (
-    <div className="p-6 text-white bg-gray-900 min-h-screen">
+    <div className="text-white">
       <button onClick={() => navigate("/dashboard")} className="mb-4">
         ⬅ Back
       </button>

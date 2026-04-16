@@ -92,7 +92,7 @@ export default function Dashboard() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white p-6">
+    <div className="text-white">
       {/* TOP BAR */}
       <div className="flex justify-between mb-6">
         <h1 className="text-2xl">Planner Dashboard</h1>

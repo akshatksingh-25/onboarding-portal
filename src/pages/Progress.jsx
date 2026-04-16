@@ -25,7 +25,7 @@ export default function Progress() {
   }, []);
 
   return (
-    <div className="p-6 text-white bg-gray-900 min-h-screen">
+    <div className="text-white">
       <h1>{completed}/{tasks.length} Tasks Completed</h1>
 
       {tasks.map((t) => (
