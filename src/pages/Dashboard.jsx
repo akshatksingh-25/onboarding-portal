@@ -1,4 +1,3 @@
-// SAME IMPORTS RAKHO (unchanged)
 import { useEffect, useState } from "react";
 import { db, auth } from "../firebase/firebase";
 import {
@@ -6,18 +5,24 @@ import {
   getDocs,
   doc,
   getDoc,
+  setDoc,
+  deleteDoc,
   addDoc,
+  updateDoc,
 } from "firebase/firestore";
-import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { signOut } from "firebase/auth";
+import { Pencil, CheckCircle, Circle, X } from "lucide-react";
 
 export default function Dashboard() {
   const [tasks, setTasks] = useState([]);
+  const [filtered, setFiltered] = useState([]);
+  const [search, setSearch] = useState("");
+  const [completedMap, setCompletedMap] = useState({});
   const [role, setRole] = useState("");
-  const [progress, setProgress] = useState(0);
-  const [showPopup, setShowPopup] = useState(false);
+
+  // 🔥 MODAL STATE
   const [showModal, setShowModal] = useState(false);
+  const [editId, setEditId] = useState(null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -27,162 +32,243 @@ export default function Dashboard() {
   const navigate = useNavigate();
 
   const fetchTasks = async () => {
-    const querySnapshot = await getDocs(collection(db, "tasks"));
-    const data = querySnapshot.docs.map((doc) => ({
-      id: doc.id,
-      ...doc.data(),
+    const snap = await getDocs(collection(db, "tasks"));
+    const data = snap.docs.map((d) => ({
+      id: d.id,
+      ...d.data(),
     }));
+
     setTasks(data);
-    calculateProgress(data);
-  };
-
-  const calculateProgress = async (tasksData) => {
-    const user = auth.currentUser;
-    if (!user) return;
-
-    let completedCount = 0;
-
-    for (let task of tasksData) {
-      const docSnap = await getDoc(
-        doc(db, "progress", `${user.email}_${task.id}`)
-      );
-      if (docSnap.exists()) completedCount++;
-    }
-
-    setProgress(
-      tasksData.length
-        ? Math.round((completedCount / tasksData.length) * 100)
-        : 0
-    );
+    setFiltered(data);
   };
 
   const fetchRole = async () => {
     const user = auth.currentUser;
-    if (!user) return;
-
-    const docSnap = await getDoc(doc(db, "roles", user.email));
-    if (docSnap.exists()) setRole(docSnap.data().role);
+    const snap = await getDoc(doc(db, "users", user.email));
+    if (snap.exists()) setRole(snap.data().role);
   };
 
-  const handleCreateTask = async () => {
+  const fetchProgress = async () => {
+    const user = auth.currentUser;
+    const map = {};
+
+    for (let t of tasks) {
+      const snap = await getDoc(
+        doc(db, "progress", `${user.email}_${t.id}`)
+      );
+      map[t.id] = snap.exists();
+    }
+
+    setCompletedMap(map);
+  };
+
+  // ✅ TOGGLE
+  const toggleComplete = async (taskId) => {
+    const user = auth.currentUser;
+    const ref = doc(db, "progress", `${user.email}_${taskId}`);
+    const snap = await getDoc(ref);
+
+    let newState;
+
+    if (snap.exists()) {
+      await deleteDoc(ref);
+      newState = false;
+    } else {
+      await setDoc(ref, { completed: true });
+      newState = true;
+    }
+
+    const updatedMap = {
+      ...completedMap,
+      [taskId]: newState,
+    };
+
+    setCompletedMap(updatedMap);
+
+    window.dispatchEvent(
+      new CustomEvent("progressUpdated", {
+        detail: updatedMap,
+      })
+    );
+  };
+
+  // 🔥 ADD / UPDATE TASK
+  const handleSaveTask = async () => {
     if (!title || !description) {
-      setShowPopup(true);
+      alert("Fill required fields");
       return;
     }
 
-    await addDoc(collection(db, "tasks"), {
-      title,
-      description,
-      video,
-      content, // 🔥 NEW
-    });
+    try {
+      if (editId) {
+        // UPDATE
+        await updateDoc(doc(db, "tasks", editId), {
+          title,
+          description,
+          video,
+          content,
+        });
+      } else {
+        // ADD
+        await addDoc(collection(db, "tasks"), {
+          title,
+          description,
+          video,
+          content,
+        });
+      }
 
-    setShowModal(false);
-    fetchTasks();
+      setShowModal(false);
+      resetForm();
+      fetchTasks();
+    } catch (err) {
+      console.log(err);
+    }
   };
 
-  const handleLogout = async () => {
-    await signOut(auth);
-    navigate("/");
+  const resetForm = () => {
+    setTitle("");
+    setDescription("");
+    setVideo("");
+    setContent("");
+    setEditId(null);
   };
+
+  // 🔥 EDIT CLICK
+  const handleEdit = (task) => {
+    setShowModal(true);
+    setEditId(task.id);
+    setTitle(task.title);
+    setDescription(task.description);
+    setVideo(task.video || "");
+    setContent(task.content || "");
+  };
+
+  useEffect(() => {
+    const filteredData = tasks.filter((t) =>
+      t.title.toLowerCase().includes(search.toLowerCase())
+    );
+    setFiltered(filteredData);
+  }, [search, tasks]);
 
   useEffect(() => {
     fetchTasks();
     fetchRole();
   }, []);
 
+  useEffect(() => {
+    if (tasks.length) fetchProgress();
+  }, [tasks]);
+
   return (
-    <div className="text-white">
-      {/* TOP BAR */}
+    <div>
+      {/* TOP */}
       <div className="flex justify-between mb-6">
-        <h1 className="text-2xl">Planner Dashboard</h1>
+        <input
+          placeholder="Search tasks..."
+          className="w-80 p-2 bg-[#111827] border border-gray-700 rounded-lg"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
 
-        <div className="flex gap-3">
-          <button
-            onClick={() => navigate("/progress")}
-            className="bg-purple-600 px-4 py-2 rounded"
-          >
-            My Progress
-          </button>
-
-          <button
-            onClick={() => setShowModal(true)}
-            className="bg-green-600 px-4 py-2 rounded"
-          >
-            + Add Task
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="bg-red-600 px-4 py-2 rounded"
-          >
-            Logout
-          </button>
-        </div>
+        <button
+          onClick={() => {
+            if (role !== "admin") {
+              alert("Admin access required");
+              return;
+            }
+            setShowModal(true);
+          }}
+          className="bg-purple-600 px-4 py-2 rounded-lg"
+        >
+          + Add Task
+        </button>
       </div>
 
-      {/* PROGRESS BAR */}
-      <div className="mb-6">
-        <p>Progress: {progress}%</p>
-        <div className="bg-gray-700 h-3 rounded">
+      {/* GRID */}
+      <div className="grid grid-cols-2 gap-6">
+        {filtered.map((task) => (
           <div
-            className="bg-green-500 h-3 rounded"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </div>
+            key={task.id}
+            className="bg-[#111827] p-5 rounded-xl border border-gray-700"
+          >
+            <h2 className="text-lg font-medium">{task.title}</h2>
+            <p className="text-sm text-gray-400 mt-1">
+              {task.description}
+            </p>
 
-      {/* TASK GRID */}
-      <div className="grid grid-cols-3 gap-4">
-        {tasks.map((task, i) => (
-          <motion.div key={task.id} className="bg-gray-800 p-4 rounded">
-            <h2>
-              {i + 1}. {task.title}
-            </h2>
-            <p className="text-sm text-gray-400">{task.description}</p>
+            <div className="flex items-center justify-between mt-4">
+              <button
+                onClick={() => navigate(`/task/${task.id}`)}
+                className="bg-blue-600 px-3 py-1 rounded"
+              >
+                Open
+              </button>
 
-            <button
-              onClick={() => navigate(`/task/${task.id}`)}
-              className="mt-3 bg-blue-600 w-full p-2 rounded"
-            >
-              Open Task
-            </button>
-          </motion.div>
+              <div className="flex items-center gap-3">
+                {role === "admin" && (
+                  <Pencil
+                    className="text-purple-400 cursor-pointer"
+                    size={16}
+                    onClick={() => handleEdit(task)}
+                  />
+                )}
+
+                <button onClick={() => toggleComplete(task.id)}>
+                  {completedMap[task.id] ? (
+                    <CheckCircle className="text-green-500" />
+                  ) : (
+                    <Circle className="text-gray-400" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
         ))}
       </div>
 
-      {/* MODAL */}
+      {/* 🔥 MODAL */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/60 flex justify-center items-center">
-          <div className="bg-gray-800 p-6 rounded w-96">
-            <h2>Add Task</h2>
+        <div className="fixed inset-0 bg-black/60 flex justify-end">
+          <div className="w-96 bg-[#0f172a] p-6 h-full">
+            <div className="flex justify-between mb-4">
+              <h2>{editId ? "Edit Task" : "Add Task"}</h2>
+              <X onClick={() => setShowModal(false)} />
+            </div>
 
             <input
               placeholder="Title"
-              className="w-full mb-2 p-2 bg-gray-700"
+              className="w-full mb-2 p-2 bg-gray-800"
+              value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
 
             <input
               placeholder="Description"
-              className="w-full mb-2 p-2 bg-gray-700"
+              className="w-full mb-2 p-2 bg-gray-800"
+              value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
 
             <input
               placeholder="Video URL"
-              className="w-full mb-2 p-2 bg-gray-700"
+              className="w-full mb-2 p-2 bg-gray-800"
+              value={video}
               onChange={(e) => setVideo(e.target.value)}
             />
 
             <textarea
-              placeholder="Detailed Content"
-              className="w-full mb-2 p-2 bg-gray-700"
+              placeholder="Content"
+              className="w-full mb-2 p-2 bg-gray-800"
+              value={content}
               onChange={(e) => setContent(e.target.value)}
             />
 
-            <button onClick={handleCreateTask} className="bg-green-600 w-full p-2">
-              Create
+            <button
+              onClick={handleSaveTask}
+              className="bg-green-600 w-full p-2 mt-3"
+            >
+              {editId ? "Update Task" : "Save Task"}
             </button>
           </div>
         </div>
