@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { db, auth } from "../firebase/firebase";
-import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore"; // ✅ NEW
+import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore";
 import { CheckCircle, Circle, ArrowLeft } from "lucide-react";
 
 export default function TaskDetail() {
@@ -20,6 +20,8 @@ export default function TaskDetail() {
 
   const checkCompletion = async () => {
     const user = auth.currentUser;
+    if (!user) return;
+
     const snap = await getDoc(
       doc(db, "progress", `${user.email}_${id}`)
     );
@@ -27,14 +29,15 @@ export default function TaskDetail() {
     setCompleted(snap.exists());
   };
 
-  // ✅ FIXED TOGGLE
   const toggleComplete = async () => {
     const user = auth.currentUser;
+    if (!user) return;
+
     const ref = doc(db, "progress", `${user.email}_${id}`);
     const snap = await getDoc(ref);
 
     if (snap.exists()) {
-      await deleteDoc(ref); // ✅ correct uncheck
+      await deleteDoc(ref);
       setCompleted(false);
     } else {
       await setDoc(ref, { completed: true });
@@ -57,6 +60,7 @@ export default function TaskDetail() {
 
   return (
     <div className="text-white max-w-5xl mx-auto">
+      
       {/* TOP BAR */}
       <div className="flex justify-between items-center mb-6">
         <button
@@ -92,7 +96,7 @@ export default function TaskDetail() {
       <p className="text-gray-400 mb-6">{task.description}</p>
 
       {/* VIDEO */}
-      {task.video && task.video.includes("youtube.com/embed") && (
+      {task.video && task.video.includes("youtube") && (
         <iframe
           src={task.video}
           title="Task Video"
@@ -101,17 +105,18 @@ export default function TaskDetail() {
         />
       )}
 
-      {/* DOCUMENT */}
-      {task.document && (
+      {/* ✅ MAIN CONTENT (FIXED) */}
+      {task.content && (
         <div className="bg-[#111827] border border-gray-700 rounded-xl p-6 mb-6">
-          <h2 className="text-xl font-medium mb-3">Steps</h2>
-          <p className="text-gray-300 whitespace-pre-line">
-            {task.document}
-          </p>
+          <h2 className="text-xl font-medium mb-4">Content</h2>
+
+          <div className="text-gray-300 whitespace-pre-line leading-7">
+            {task.content}
+          </div>
         </div>
       )}
 
-      {/* SUMMARY */}
+      {/* OPTIONAL: IF YOU ADD LATER */}
       {task.summary && (
         <div className="bg-[#111827] border border-gray-700 rounded-xl p-6">
           <h2 className="text-xl font-medium mb-3">Summary</h2>
